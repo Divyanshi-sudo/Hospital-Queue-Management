@@ -2,7 +2,7 @@
   "buildCommand": "npm run build:client",
   "outputDirectory": "dist/spa",
   "functions": {
-    "api/index.ts": {
+    "api/index.js": {
       "memory": 1024,
       "maxDuration": 10
     }
