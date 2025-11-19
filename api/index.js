@@ -1,6 +1,6 @@
-import serverless from "serverless-http";
-import express from "express";
-import cors from "cors";
+const serverless = require("serverless-http");
+const express = require("express");
+const cors = require("cors");
 
 // In-memory storage (no persistence in serverless environment)
 let patients = [];
@@ -221,4 +221,4 @@ app.delete("/api/patients/:patientId", (req, res) => {
 });
 
 // Export the serverless handler for Vercel
-export default serverless(app);
+module.exports = serverless(app);
