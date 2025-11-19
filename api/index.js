@@ -33,6 +33,23 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // API routes
+app.get("/", (_req, res) => {
+  res.json({ 
+    message: "Hospital Queue Management API",
+    endpoints: [
+      "GET /api/ping",
+      "GET /api/demo", 
+      "GET /api/queue",
+      "POST /api/patients",
+      "GET /api/patients/:id",
+      "PUT /api/patients/:id",
+      "DELETE /api/patients/:id",
+      "GET /api/patients/:id/history",
+      "POST /api/patients/:id/visit"
+    ]
+  });
+});
+
 app.get("/api/ping", (_req, res) => {
   const ping = process.env.PING_MESSAGE ?? "ping";
   res.json({ message: ping });
@@ -59,9 +76,13 @@ app.get("/api/queue", (_req, res) => {
 
 app.post("/api/patients", (req, res) => {
   try {
+    console.log("POST /api/patients called");
+    console.log("Request body:", JSON.stringify(req.body));
+    
     const { name, age, severity, department, condition } = req.body;
 
     if (!name || !age || !severity || !department || !condition) {
+      console.log("Missing fields:", { name, age, severity, department, condition });
       return res.status(400).json({ error: "Missing required fields" });
     }
 
@@ -87,9 +108,12 @@ app.post("/api/patients", (req, res) => {
       patient: newPatient,
     };
 
+    console.log("Patient added successfully:", patientId);
     res.status(201).json(response);
   } catch (error) {
-    res.status(500).json({ error: "Failed to add patient" });
+    console.error("Error in POST /api/patients:", error);
+    console.error("Error stack:", error.stack);
+    res.status(500).json({ error: "Failed to add patient", details: error.message });
   }
 });
 
