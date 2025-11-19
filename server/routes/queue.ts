@@ -1,8 +1,6 @@
 import { RequestHandler } from "express";
 import { Patient, QueueResponse, PatientResponse } from "@shared/api";
 import { generatePatientId } from "../utils/idGenerator";
-import * as fs from "fs";
-import * as path from "path";
 
 interface Visit {
   patientId: string;
@@ -18,78 +16,11 @@ interface PatientHistoryResponse {
   history: Visit[];
 }
 
-// Data persistence
-const DATA_DIR = path.join(process.cwd(), "data");
-const PATIENTS_FILE = path.join(DATA_DIR, "patients.json");
-const VISITS_FILE = path.join(DATA_DIR, "visits.json");
-
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadPatients(): Patient[] {
-  ensureDataDir();
-  if (fs.existsSync(PATIENTS_FILE)) {
-    try {
-      const data = fs.readFileSync(PATIENTS_FILE, "utf-8");
-      const patients = JSON.parse(data);
-
-      // Deduplicate by ID, keeping the latest record
-      const patientMap = new Map<string, Patient>();
-      for (const patient of patients) {
-        const existing = patientMap.get(patient.id);
-        if (!existing || patient.timestamp > existing.timestamp) {
-          patientMap.set(patient.id, patient);
-        }
-      }
-
-      return Array.from(patientMap.values());
-    } catch (error) {
-      console.error("Error loading patients:", error);
-      return [];
-    }
-  }
-  return [];
-}
-
-function savePatients(patients: Patient[]) {
-  ensureDataDir();
-
-  // Deduplicate by ID, keeping the latest record
-  const patientMap = new Map<string, Patient>();
-  for (const patient of patients) {
-    const existing = patientMap.get(patient.id);
-    if (!existing || patient.timestamp > existing.timestamp) {
-      patientMap.set(patient.id, patient);
-    }
-  }
-
-  fs.writeFileSync(PATIENTS_FILE, JSON.stringify(Array.from(patientMap.values()), null, 2));
-}
-
-function loadVisits(): Visit[] {
-  ensureDataDir();
-  if (fs.existsSync(VISITS_FILE)) {
-    try {
-      const data = fs.readFileSync(VISITS_FILE, "utf-8");
-      return JSON.parse(data);
-    } catch (error) {
-      console.error("Error loading visits:", error);
-      return [];
-    }
-  }
-  return [];
-}
-
-function saveVisits(visits: Visit[]) {
-  ensureDataDir();
-  fs.writeFileSync(VISITS_FILE, JSON.stringify(visits, null, 2));
-}
+// In-memory storage (no persistence in serverless environment)
+let patients: Patient[] = [];
+let visits: Visit[] = [];
 
 function addVisit(patientId: string, patient: Patient) {
-  const visits = loadVisits();
   const visit: Visit = {
     patientId,
     department: patient.department,
@@ -99,16 +30,7 @@ function addVisit(patientId: string, patient: Patient) {
     timestamp: patient.timestamp,
   };
   visits.push(visit);
-  saveVisits(visits);
 }
-
-// Helper function to reload patients from disk
-function reloadPatients() {
-  patients = loadPatients();
-}
-
-// In-memory storage for this demo (with persistence)
-let patients: Patient[] = loadPatients();
 
 export const getQueue: RequestHandler = (_req, res) => {
   const response: QueueResponse = {
@@ -145,8 +67,6 @@ export const addPatient: RequestHandler = (req, res) => {
     };
 
     patients.push(newPatient);
-    savePatients(patients);
-    reloadPatients();
     addVisit(newPatient.id, newPatient);
 
     const response: PatientResponse = {
@@ -174,8 +94,6 @@ export const updatePatientStatus: RequestHandler = (req, res) => {
     }
 
     patient.status = status;
-    savePatients(patients);
-    reloadPatients();
     addVisit(patient.id, patient);
 
     res.json({ patient });
@@ -211,7 +129,6 @@ export const getPatientHistory: RequestHandler = (req, res) => {
       return res.status(404).json({ error: `Patient not found: ${decodedPatientId}` });
     }
 
-    const visits = loadVisits();
     const history = visits.filter((v) => v.patientId === decodedPatientId);
 
     const response: PatientHistoryResponse = {
@@ -252,9 +169,6 @@ export const addVisitToPatient: RequestHandler = (req, res) => {
     patient.status = "waiting";
     patient.timestamp = timestamp;
 
-    savePatients(patients);
-    reloadPatients();
-
     // Add visit record to history
     const visit: Visit = {
       patientId: decodedPatientId,
@@ -265,9 +179,7 @@ export const addVisitToPatient: RequestHandler = (req, res) => {
       timestamp,
     };
 
-    const visits = loadVisits();
     visits.push(visit);
-    saveVisits(visits);
 
     res.json({ message: "Visit record added and patient added to queue", patient });
   } catch (error) {
@@ -287,8 +199,6 @@ export const deletePatient: RequestHandler = (req, res) => {
     }
 
     const deletedPatient = patients.splice(patientIndex, 1)[0];
-    savePatients(patients);
-    reloadPatients();
 
     res.json({ message: "Patient deleted successfully", patient: deletedPatient });
   } catch (error) {
