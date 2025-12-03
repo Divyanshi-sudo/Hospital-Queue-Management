@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Find required packages
 find_package(nlohmann_json 3.2.0 QUIET)
 find_package(SQLite3 REQUIRED)
+find_package(Threads REQUIRED)
 
 # If nlohmann_json is not found, we'll include it as header-only
 if(NOT nlohmann_json_FOUND)
@@ -36,11 +37,11 @@ endif()
 # Link against SQLite3
 target_link_libraries(hospital_queue_backend SQLite::SQLite3)
 
-# For Linux systems, link against pthread if needed
-if(UNIX AND NOT APPLE)
-    find_package(Threads REQUIRED)
-    target_link_libraries(hospital_queue_backend Threads::Threads)
-endif()
+# Link against threads (required for Crow)
+target_link_libraries(hospital_queue_backend Threads::Threads)
+
+# Crow requires these definitions
+target_compile_definitions(hospital_queue_backend PRIVATE CROW_ENABLE_SSL=0)
 
 # Set output directory
 set_target_properties(hospital_queue_backend PROPERTIES
@@ -49,4 +50,5 @@ set_target_properties(hospital_queue_backend PROPERTIES
 
 message(STATUS "C++ Hospital Queue Backend configured")
 message(STATUS "Build with: cmake --build . --config Release")
-message(STATUS "Run with: ./bin/hospital_queue_backend")
+message(STATUS "Run with: ./bin/hospital_queue_backend 3001")
+
